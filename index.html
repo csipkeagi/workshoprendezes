@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="hu"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Workshop ültetésrend</title>
+<meta name="claude:search" content="Ültetésrend-készítő workshophoz tanárjelölteknek és mentortanároknak. A résztvevők felvitele után személyes kódokat oszt, és feladatonként asztalbeosztást rajzol. Seating planner.">
+<style>
+:root{color-scheme:light;--bg:#eef2f0;--card:#fff;--ink:#17302a;--mute:#5d716b;--line:#c5d2cd;--acc:#1f6f5c;--on:#fff;--bordo:#8c1c3c;--kek:#1d55b8;--tj:#fff1c7;--mt:#d9ecff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10201c;--card:#172b26;--ink:#e6f0ec;--mute:#9db3ac;--line:#35504a;--acc:#63c2a8;--on:#08201a;--bordo:#ff829f;--kek:#85b4ff;--tj:#4a3d12;--mt:#173a5c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10201c;--card:#172b26;--ink:#e6f0ec;--mute:#9db3ac;--line:#35504a;--acc:#63c2a8;--on:#08201a;--bordo:#ff829f;--kek:#85b4ff;--tj:#4a3d12;--mt:#173a5c}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;padding:16px}
+main{max-width:1100px;margin:auto}
+h1{margin:0 0 12px;font:700 28px Georgia,serif}h2{font:700 20px Georgia,serif;margin:18px 0 8px}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+button{cursor:pointer}.go,[aria-selected=true]{background:var(--acc);color:var(--on);border-color:var(--acc)}
+nav,.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+textarea{width:100%;min-height:90px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--card)}
+td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 32px;max-width:720px;margin:auto}
+.facil{grid-column:1/-1;justify-self:center;border:3px dashed var(--mute);border-radius:10px;padding:12px 28px;text-align:center;font-weight:700}
+@media(max-width:600px){.grid{gap:8px}.desk{padding:4px}.desk .seat{font-size:11px;padding:4px 1px}.desk .side{gap:3px}}
+.desk{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;break-inside:avoid}
+.side{display:flex;gap:6px;justify-content:center}
+.seat{flex:1;min-width:0;max-width:130px;border-radius:8px;padding:6px 4px;text-align:center;overflow-wrap:anywhere}
+.TJ{background:var(--tj)}.MT{background:var(--mt)}.seat small{display:block}
+.top{margin:8px 8%;border:3px solid var(--acc);border-radius:10px;text-align:center;padding:12px;font:700 20px Georgia,serif}
+.bordo{color:var(--bordo)}.kek{color:var(--kek)}
+.msg{border-left:4px solid var(--acc);padding:4px 10px;margin:8px 0;white-space:pre-line}
+.msg:empty{display:none}.mute{color:var(--mute)}[hidden]{display:none!important}
+@media print{nav,.noprint{display:none!important}section{display:block!important}section+section{break-before:page}#people{display:none!important}*{print-color-adjust:exact}}
+</style></head><body><main>
+<h1>Workshop ültetésrend</h1>
+<nav id="nav"></nav>
+<section id="people">
+ <form class="row" id="add">
+  <input id="name" placeholder="Név" required aria-label="Név">
+  <select id="cat" aria-label="Kategória"><option>TJ</option><option>MT</option></select>
+  <select id="partner" aria-label="Fix pár"></select>
+  <button class="go">Résztvevő hozzáadása</button>
+ </form>
+ <details><summary>Lista beillesztése egyszerre</summary>
+  <p class="mute">Soronként: Név; TJ vagy MT; fix pár neve (ha van)</p>
+  <textarea id="bulk" aria-label="Névlista"></textarea>
+  <div class="row"><button id="import">Lista hozzáadása</button><button id="export">Jelenlegi lista kiírása ide</button></div>
+ </details>
+ <p id="count"></p>
+ <div class="row"><button class="go" id="gen">Kódok és beosztások elkészítése</button><button id="clear">Lista törlése</button></div>
+ <div id="err" class="msg" hidden></div>
+ <div class="scroll"><table id="list"></table></div>
+</section>
+<section id="codes" hidden></section><section id="t0" hidden></section><section id="t1" hidden></section><section id="t2" hidden></section><section id="t3" hidden></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const SYM=['★','▲','✿','■','☀\uFE0E','♦\uFE0E','♥\uFE0E','●','☾','✚','♣\uFE0E','♠\uFE0E','◆','✦'],ABC='ABCDEFGHIJKLMN';
+const TABS={people:'Résztvevők',codes:'Kódok',t0:'Ráhangolódás',t1:'1. feladat',t2:'2. feladat',t3:'3. feladat'};
+let S={p:[],plan:null,next:1};
+try{S=JSON.parse(localStorage.getItem('ws'))||S}catch(e){}
+const save=()=>{try{localStorage.setItem('ws',JSON.stringify(S))}catch(e){}};
+/* Korábban betöltött mintanevek és a régi szabályokkal készült beosztás törlése */
+{const old=S.p.filter(x=>/^(Jelölt|Mentor) \d+$/.test(x.n)).map(x=>x.id);
+ if(old.length||S.v!==2){S.p=S.p.filter(x=>!old.includes(x.id));S.p.forEach(x=>{if(old.includes(x.m))x.m=0});S.plan=null;S.v=2;save()}}
+const P=id=>S.p.find(x=>x.id===id);
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const couples=()=>S.p.filter(x=>x.m&&x.id<x.m).map(x=>[x.id,x.m]);
+const has=(g,c)=>g.some(i=>P(i).c===c);
+
+/* Ráhangolódás: 3-4 fős asztalok, mindenhol TJ, fix párok együtt */
+function warm(){
+ const n=S.p.length,T=Math.ceil(n/4);let best,bs=1e9;
+ const units=[...couples(),...S.p.filter(x=>!x.m).map(x=>[x.id])];
+ for(let k=0;k<3000&&bs;k++){
+  const cap=shuf([...Array(T)].map((_,i)=>Math.floor(n/T)+(i<n%T?1:0))),tb=cap.map(()=>[]);let ok=true;
+  const u=shuf(units).sort((a,b)=>b.length-a.length);
+  const put=(x,f)=>{const c=shuf(tb.map((_,i)=>i).filter(i=>cap[i]-tb[i].length>=x.length&&f(i))).sort((a,b)=>(cap[b]-tb[b].length)-(cap[a]-tb[a].length))[0];if(c===undefined)return false;tb[c].push(...x);return true};
+  const rest=u.filter(x=>!(has(x,'TJ')&&put(x,i=>!has(tb[i],'TJ'))));
+  for(const x of rest)if(!put(x,()=>true)){ok=false;break}
+  if(!ok)continue;
+  const s=tb.filter(t=>!has(t,'TJ')).length;if(s<bs){bs=s;best=tb}
+ }
+ return best.map(t=>[t]);
+}
+/* Ha páratlan a párok száma, egy sorsolt párt szétosztunk két hármasba (max. 5 fő/asztal) */
+function evenOut(loose,blocks,fits){
+ if(!(loose.length%2))return;
+ for(const d of shuf(loose.filter(p=>p.length==2&&!p.fix)).sort((a,b)=>has(a,'TJ')-has(b,'TJ'))){
+  const used=[],plan=[];
+  for(const id of d){
+   const units=[...blocks,...loose.filter(p=>p!==d).map(p=>[p])];
+   const c=shuf(units).filter(u=>!used.includes(u)&&!u.some(p=>p.length>2)).flatMap(u=>u.map(p=>({u,p}))).filter(o=>!o.p.fix&&!plan.some(([q])=>q===o.p)&&fits(id,o.p))[0];
+   if(!c)break;used.push(c.u);plan.push([c.p,id]);
+  }
+  if(plan.length==2){plan.forEach(([p,i])=>p.push(i));loose.splice(loose.indexOf(d),1);return}
+ }
+}
+/* Párok asztalokhoz rendelése a legkisebb "büntetéssel" */
+function group(loose,cost){
+ let best,bs=1e9;
+ for(let k=0;k<400;k++){
+  let l=shuf(loose).sort((a,b)=>has(b,'TJ')-has(a,'TJ')||b.length-a.length),out=[],s=0;
+  while(l.length){
+   const a=l.shift();if(!l.length){out.push([a]);s+=200;break}
+   let j=0;l.forEach((b,i)=>{if(cost(a,b)<cost(a,l[j]))j=i});
+   s+=cost(a,l[j]);out.push([a,l.splice(j,1)[0]]);
+  }
+  if(s<bs){bs=s;best=out}
+ }
+ return best||[];
+}
+/* 1. feladat: azonos kategóriájú párok, fix párok egy asztalnál */
+function task1(){
+ const free={TJ:[],MT:[]},loose=[],blocks=[],mixed=[];
+ shuf(S.p.filter(x=>!x.m)).forEach(x=>free[x.c].push(x.id));
+ couples().forEach(([a,b])=>{if(P(a).c===P(b).c){const p=[a,b];p.fix=true;loose.push(p)}else mixed.push(P(a).c==='TJ'?[a,b]:[b,a])});
+ const mk=(a,b)=>{const p=[a,b];p.fix=true;return p};
+ const m=shuf(mixed);
+ while(m.length>1){const x=m.pop(),y=m.pop();blocks.push([mk(x[0],y[0]),mk(x[1],y[1])])}
+ if(m.length){const bl=m[0].map((id,i)=>{const o=free[i?'MT':'TJ'].pop();return o?mk(id,o):mk(id,undefined)});blocks.push(bl.map(p=>{const q=p.filter(Boolean);q.fix=true;return q}))}
+ const odd=[];
+ for(const c in free){const f=free[c];while(f.length>1)loose.push([f.pop(),f.pop()]);if(f.length)odd.push(f[0])}
+ for(const id of odd){
+  const c=P(id).c,ok=p=>p.length<3&&P(p[0]).c===c;
+  const t=loose.find(p=>ok(p)&&!p.fix)||loose.find(ok);
+  if(t){t.push(id);continue}
+  const b=blocks.find(b=>!b.some(p=>p.length>2)&&b.some(ok));
+  if(b)b.find(ok).push(id);else loose.push([id]);
+ }
+ evenOut(loose,blocks,(id,p)=>p.length==2&&P(p[0]).c===P(id).c);
+ return [...blocks,...group(loose,(a,b)=>(a.length>2&&b.length>2?1000:0)+(has(a,'TJ')&&has(b,'TJ')?100:0))];
+}
+/* 2. feladat: MT–TJ párok, maradék MT–MT */
+function task2(){
+ const loose=couples().map(c=>{const p=[...c];p.fix=true;return p});
+ const tj=shuf(S.p.filter(x=>!x.m&&x.c==='TJ')).map(x=>x.id),mt=shuf(S.p.filter(x=>!x.m&&x.c==='MT')).map(x=>x.id);
+ while(tj.length&&mt.length)loose.push([mt.pop(),tj.pop()]);
+ for(const f of [mt,tj]){
+  while(f.length>1)loose.push([f.pop(),f.pop()]);
+  if(f.length){const id=f.pop(),t=shuf(loose).find(p=>!p.fix&&p.length==2&&has(p,'MT')&&has(p,'TJ'))||loose.find(p=>!p.fix&&p.length==2);if(t)t.push(id);else loose.push([id])}
+ }
+ evenOut(loose,[],(id,p)=>p.length==2&&(P(id).c!=='MT'||has(p,'TJ')));
+ const pure=p=>!has(p,'TJ');
+ return group(loose,(a,b)=>(a.length>2&&b.length>2?1000:0)+(!has(a,'MT')&&!has(b,'MT')?100:0)+(pure(a)&&pure(b)?10:0)+(pure(a)||pure(b)?0:1))
+  .map(t=>shuf(t));
+}
+function generate(){
+ const e=$('#err');e.hidden=true;
+ if(S.p.length<6){e.textContent='Legalább 6 résztvevő szükséges.';e.hidden=false;return}
+ const plan=[warm(),task1(),task2()];
+ plan[1].forEach(t=>t.sort((a,b)=>P(a[0]).c.localeCompare(P(b[0]).c)));
+ if(Math.max(...plan.map(t=>t.length))>SYM.length){e.textContent='Legfeljebb 14 asztal kezelhető.';e.hidden=false;return}
+ S.plan=plan;save();render();show('codes');
+}
+function code(id){
+ const at=t=>S.plan[t].findIndex(x=>x.some(g=>g.includes(id)));
+ const i=at(2),c=S.plan[2][i].findIndex(g=>g.includes(id));
+ return{l:ABC[at(0)],n:at(1)+1,s:SYM[i],c:c?'kek':'bordo',cn:c?'kék':'bordó'};
+}
+const codeHTML=k=>`<b>${k.l} ${k.n} <span class="${k.c}" title="${k.cn}">${k.s}</span></b>`;
+const seat=(id,t)=>{const x=P(id),k=code(id),key=[k.l,k.n,`<span class="${k.c}">${k.s}</span>`][t];return`<div class="seat ${x.c}">${esc(x.n)}<small>${x.c}${x.m?' 🔗':''} <b>${key}</b></small></div>`};
+function check(t){
+ const bad=[],tabs=S.plan[t];
+ tabs.forEach((tb,i)=>{
+  const all=tb.flat(),w=`${i+1}. asztal: `;
+  if(!t){if(all.length<3||all.length>4)bad.push(w+all.length+' fő');if(!has(all,'TJ'))bad.push(w+'nincs tanárjelölt')}
+  else{if(all.length<4||all.length>5)bad.push(w+all.length+' fő');if(tb.filter(p=>p.length>2).length>1)bad.push(w+'két hármas pár')}
+  if(t==1&&tb.filter(p=>has(p,'TJ')).length>1)bad.push(w+'két TJ pár (több a TJ pár, mint amennyi elosztható)');
+  if(t==2&&!has(all,'MT'))bad.push(w+'nincs mentortanár');
+  if(t==1)tb.forEach(p=>{if(has(p,'TJ')&&has(p,'MT')||p.length<2)bad.push(w+'hibás pár')});
+  if(t==2)tb.forEach(p=>{if(!(has(p,'MT')&&has(p,'TJ'))&&has(p,'TJ'))bad.push(w+'TJ–TJ pár (kevés a mentor)')});
+ });
+ couples().forEach(([a,b])=>{if(!tabs.some(tb=>tb.some(g=>t==2?g.includes(a)&&g.includes(b):tb.flat().includes(a)&&tb.flat().includes(b))))bad.push(`${P(a).n} és ${P(b).n} nincs együtt`)});
+ return bad.length?'Figyelem, nem minden szabály teljesíthető:\n'+esc(bad.join('\n')):'';
+}
+const INFO=[['Üljetek a betűtök szerinti asztalhoz!',0],['Üljetek a számotok szerinti asztalhoz! A párok egymás mellett ülnek.',1],['Üljetek a karakteretek szerinti asztalhoz! A párotoknak ugyanolyan színű a karaktere.',2],['Üljetek újra a betűtök szerinti asztalhoz!',0]];
+function render(){
+ const opt=(sel,self)=>'<option value="">nincs fix pár</option>'+S.p.filter(x=>x.id!==self&&(!x.m||x.id===sel)).map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.n)}</option>`).join('');
+ $('#partner').innerHTML=opt();
+ $('#count').textContent=`${S.p.length} résztvevő: ${S.p.filter(x=>x.c==='TJ').length} TJ, ${S.p.filter(x=>x.c==='MT').length} MT, ${couples().length} fix pár`;
+ $('#list').innerHTML='<tr><th>Név<th>Kategória<th>Fix pár<th></tr>'+S.p.map(x=>`<tr><td>${esc(x.n)}<td><select data-cat="${x.id}" aria-label="Kategória"><option ${x.c==='TJ'?'selected':''}>TJ</option><option ${x.c==='MT'?'selected':''}>MT</option></select><td><select data-pair="${x.id}" aria-label="Fix pár">${opt(x.m,x.id)}</select><td><button data-del="${x.id}">Törlés</button></tr>`).join('');
+ if(!S.plan){['codes','t0','t1','t2','t3'].forEach(i=>$('#'+i).innerHTML='<p>Még nincs beosztás. Vidd fel a neveket, majd kattints a „Kódok és beosztások elkészítése” gombra.</p>');return}
+ $('#codes').innerHTML='<h2>Résztvevők kódjai</h2><p class="mute">Betű: ráhangolódás és 3. feladat. Szám: 1. feladat. Karakter: 2. feladat.</p><div class="scroll"><table><tr><th>Név<th>Kat.<th>Kód<th>Szín</tr>'+[...S.p].sort((a,b)=>a.n.localeCompare(b.n,'hu')).map(x=>{const k=code(x.id);return`<tr><td>${esc(x.n)}<td>${x.c}<td>${codeHTML(k)}<td class="${k.c}">${k.cn}</tr>`}).join('')+'</table></div>';
+ INFO.forEach(([text,t],n)=>{
+  $('#t'+n).innerHTML=`<h2>${TABS['t'+n]}</h2><p>${text}</p><div class="msg noprint">${check(t)}</div><div class="grid"><div class="facil">Facilitátori asztal (pakolós)</div>`+S.plan[t].map((tb,i)=>{
+   const all=tb.flat(),sides=t?[tb[0],tb[1]||[]]:[all.slice(0,2),all.slice(2)];
+   const side=g=>`<div class="side">${g.map(id=>seat(id,t)).join('')}</div>`;
+   const big=[ABC[i],i+1,SYM[i]][t];
+   return`<div class="desk">${side(sides[0])}<div class="top">${big}<div class="mute" style="font-size:13px">${i+1}. asztal, ${ABC[i]}, ${SYM[i]}</div></div>${side(sides[1])}</div>`}).join('')+'</div>';
+ });
+}
+function show(id){
+ Object.keys(TABS).forEach(k=>$('#'+k).hidden=k!==id);
+ $('#nav').innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-tab="${k}" aria-selected="${k===id}">${v}</button>`).join('');
+}
+const changed=()=>{S.plan=null;save();render()};
+function add(n,c){const x={id:S.next++,n,c,m:0};S.p.push(x);return x}
+function link(id,other){const a=P(id);if(a.m)P(a.m).m=0;a.m=0;const b=P(other);if(b&&b!==a){if(b.m)P(b.m).m=0;a.m=b.id;b.m=a.id}}
+$('#add').onsubmit=e=>{e.preventDefault();const n=$('#name').value.trim(),m=+$('#partner').value;if(!n)return;const x=add(n,$('#cat').value);if(m)link(x.id,m);$('#name').value='';changed()};
+$('#import').onclick=()=>{
+ const rows=$('#bulk').value.split('\n').map(l=>l.split(/[;\t]/).map(s=>s.trim())).filter(r=>r[0]),bad=[],made=[];
+ rows.forEach(([n,c,m])=>{c=(c||'').toUpperCase();if(c!=='TJ'&&c!=='MT')return bad.push(n+': hiányzó vagy hibás kategória');made.push([add(n,c),m])});
+ made.forEach(([x,m])=>{if(!m)return;const b=S.p.find(y=>y.n===m&&y!==x);if(!b)bad.push(x.n+': nem található a pár ('+m+')');else if(x.m!==b.id)link(x.id,b.id)});
+ $('#err').textContent=bad.join('\n');$('#err').hidden=!bad.length;$('#bulk').value='';changed();
+};
+$('#export').onclick=()=>{$('#bulk').value=S.p.map(x=>[x.n,x.c,x.m?P(x.m).n:''].join('; ')).join('\n')};
+let armed=0;
+const confirmTwice=(b,fn)=>{if(!S.p.length||armed===b){armed=0;fn()}else{armed=b;b.textContent='Biztos? Kattints újra'}};
+$('#clear').onclick=e=>confirmTwice(e.target,()=>{S={p:[],plan:null,next:1,v:2};e.target.textContent='Lista törlése';changed()});
+$('#gen').onclick=generate;
+document.onclick=e=>{const d=e.target.dataset;if(d.tab)show(d.tab);if(d.del){link(+d.del,0);S.p=S.p.filter(x=>x.id!==+d.del);changed()}};
+document.onchange=e=>{const d=e.target.dataset;if(d.cat){P(+d.cat).c=e.target.value;changed()}if(d.pair){link(+d.pair,+e.target.value);changed()}};
+render();show('people');
+</script></body></html>
